@@ -1,0 +1,145 @@
+.auth-header {
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-shell);
+}
+
+.auth-header-inner {
+  width: min(68rem, calc(100% - 2rem));
+  margin-inline: auto;
+  min-height: 4rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.auth-header-links {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.auth-shell {
+  width: min(64rem, calc(100% - 2rem));
+  margin: clamp(1.5rem, 5vw, 3.75rem) auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: clamp(1.5rem, 4vw, 3rem);
+  align-items: stretch;
+}
+
+.auth-brand-panel {
+  position: relative;
+  min-height: 29rem;
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--border-subtle);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: var(--space-8);
+  color: #f1f5f4;
+  background:
+    linear-gradient(180deg, rgba(11, 13, 15, 0.25) 0%, rgba(11, 13, 15, 0.88) 55%, rgba(11, 13, 15, 0.96) 100%),
+    #101316 url("/media/garage.webp") no-repeat center;
+  background-size: cover;
+}
+
+.auth-brand-title {
+  margin: 0 0 var(--space-3);
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+  color: #f1f5f4;
+}
+
+.auth-brand-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+  font-size: var(--text-sm);
+  color: #cbd5d9;
+}
+
+.auth-brand-list li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.auth-brand-list svg {
+  color: #34d399;
+  flex-shrink: 0;
+}
+
+.auth-card {
+  width: min(29rem, 100%);
+  justify-self: center;
+  align-self: center;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xl);
+  padding: clamp(1.5rem, 4vw, 2.25rem);
+  box-shadow: var(--shadow-sm);
+  display: grid;
+  gap: var(--space-5);
+}
+
+.auth-card h1 {
+  margin: 0;
+  font-size: clamp(1.5rem, 3vw, 1.875rem);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+}
+
+.auth-lead {
+  margin: 0.35rem 0 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.auth-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border-subtle);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.auth-links a {
+  text-decoration: none;
+  font-weight: 550;
+}
+
+.auth-links a:hover {
+  color: var(--text-primary);
+  text-decoration: underline;
+}
+
+.auth-resend-box {
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-raised);
+  display: grid;
+  gap: var(--space-3);
+}
+
+@media (max-width: 60rem) {
+  .auth-shell {
+    grid-template-columns: 1fr;
+  }
+
+  .auth-brand-panel {
+    display: none;
+  }
+}
