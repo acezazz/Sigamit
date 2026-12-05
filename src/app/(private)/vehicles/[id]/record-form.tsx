@@ -4,7 +4,13 @@ import { useActionState, useState } from "react";
 import { SubmitButton } from "@/components/form-controls";
 import { WorkspaceIcon } from "@/components/workspace-icon";
 import { saveRecordAction, type RecordActionState } from "@/features/records/actions";
-import { formatBytes, type AttachmentInfo, type RecordKind, type VehicleRecord } from "@/features/records/types";
+import {
+  formatBytes,
+  type AttachmentInfo,
+  type DocumentMetadataInfo,
+  type RecordKind,
+  type VehicleRecord,
+} from "@/features/records/types";
 
 const KIND_OPTIONS: readonly { value: RecordKind; label: string; icon: RecordKind }[] = [
   { value: "maintenance", label: "Maintenance", icon: "maintenance" },
@@ -27,6 +33,7 @@ export function RecordForm({
   initialKind,
   defaultDate,
   attachment,
+  docMetadata,
   onCancel,
 }: {
   vehicleId: string;
@@ -35,23 +42,80 @@ export function RecordForm({
   initialKind?: RecordKind;
   defaultDate: string;
   attachment?: AttachmentInfo;
+  docMetadata?: DocumentMetadataInfo;
   onCancel?: () => void;
 }) {
   const [state, dispatch] = useActionState<RecordActionState, FormData>(saveRecordAction, { attempt: 0 });
   const initialSelectedKind = (state.values?.kind as RecordKind | undefined) ?? record?.kind ?? initialKind ?? "maintenance";
   const [kind, setKind] = useState<RecordKind>(initialSelectedKind);
   const [fileError, setFileError] = useState<string | null>(null);
+  const [scanBusy, setScanBusy] = useState(false);
+  const [scanStatus, setScanStatus] = useState<string | null>(null);
+  const [scanError, setScanError] = useState<string | null>(null);
+  const [scanAttempt, setScanAttempt] = useState(0);
+  const [scannedValues, setScannedValues] = useState<{
+    title?: string;
+    eventDate?: string;
+    amount?: string;
+    fuelLitres?: string;
+    odometerKm?: string;
+    notes?: string;
+  } | null>(null);
 
   const titleMeta = TITLE_CONFIG[kind];
-  const titleVal = state.values?.title ?? record?.title ?? "";
-  const dateVal = state.values?.eventDate ?? record?.event_date ?? defaultDate;
+  const titleVal = state.values?.title ?? scannedValues?.title ?? record?.title ?? "";
+  const dateVal = state.values?.eventDate ?? scannedValues?.eventDate ?? record?.event_date ?? defaultDate;
   const amountVal =
-    state.values?.amount ?? (record?.amount_minor != null ? String(record.amount_minor / 100) : "");
+    state.values?.amount ?? scannedValues?.amount ?? (record?.amount_minor != null ? String(record.amount_minor / 100) : "");
   const litresVal =
-    state.values?.fuelLitres ?? (record?.fuel_litres != null ? String(record.fuel_litres) : "");
+    state.values?.fuelLitres ?? scannedValues?.fuelLitres ?? (record?.fuel_litres != null ? String(record.fuel_litres) : "");
   const odometerVal =
-    state.values?.odometerKm ?? (record?.odometer_km != null ? String(record.odometer_km) : "");
-  const notesVal = state.values?.notes ?? record?.notes ?? "";
+    state.values?.odometerKm ?? scannedValues?.odometerKm ?? (record?.odometer_km != null ? String(record.odometer_km) : "");
+  const notesVal = state.values?.notes ?? scannedValues?.notes ?? record?.notes ?? "";
+  const docCategoryVal = state.values?.docCategory ?? docMetadata?.doc_category ?? "other";
+  const expiresAtVal = state.values?.expiresAt ?? docMetadata?.expires_at ?? "";
+
+  async function handleReceiptScan(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setScanBusy(true);
+    setScanError(null);
+    setScanStatus(null);
+    try {
+      const body = new FormData();
+      body.append("file", file);
+      const res = await fetch("/api/ai/scan-receipt", { method: "POST", body });
+      const data = (await res.json()) as {
+        error?: string;
+        kind?: RecordKind;
+        title?: string;
+        eventDate?: string | null;
+        amountPhp?: string | null;
+        fuelLitres?: string | null;
+        odometerKm?: string | null;
+        notes?: string | null;
+      };
+      if (!res.ok) {
+        setScanError(data.error ?? "Could not scan receipt.");
+        return;
+      }
+      if (data.kind) setKind(data.kind);
+      setScannedValues({
+        title: data.title ?? "",
+        eventDate: data.eventDate ?? undefined,
+        amount: data.amountPhp ?? "",
+        fuelLitres: data.fuelLitres ?? "",
+        odometerKm: data.odometerKm ?? "",
+        notes: data.notes ?? "",
+      });
+      setScanAttempt((n) => n + 1);
+      setScanStatus("Receipt scanned — review extracted fields below and save.");
+    } catch {
+      setScanError("Network error while scanning receipt.");
+    } finally {
+      setScanBusy(false);
+    }
+  }
 
   function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -90,6 +154,42 @@ export function RecordForm({
       )}
 
       {!record && (
+        <div
+          className="card"
+          style={{
+            background: "var(--bg-raised)",
+            padding: "var(--space-3) var(--space-4)",
+            display: "grid",
+            gap: "0.45rem",
+          }}
+        >
+          <div className="field-header">
+            <label className="field-label" htmlFor="ai-receipt-scan">
+              Quick scan receipt or odometer (AI)
+            </label>
+            <span className="field-optional">{scanBusy ? "Scanning…" : "Optional"}</span>
+          </div>
+          <input
+            id="ai-receipt-scan"
+            type="file"
+            accept="image/jpeg,image/png,application/pdf"
+            disabled={scanBusy}
+            onChange={handleReceiptScan}
+          />
+          {scanStatus && (
+            <p className="field-hint" role="status" style={{ color: "var(--accent-text)" }}>
+              {scanStatus}
+            </p>
+          )}
+          {scanError && (
+            <p className="field-error" role="alert">
+              {scanError}
+            </p>
+          )}
+        </div>
+      )}
+
+      {!record && (
         <div className="field">
           <span className="field-label">Record type</span>
           <div className="segmented segmented-full" role="group" aria-label="Record type">
@@ -99,7 +199,10 @@ export function RecordForm({
                 type="button"
                 className="segmented-btn"
                 aria-pressed={kind === option.value}
-                onClick={() => setKind(option.value)}
+                onClick={() => {
+                  setKind(option.value);
+                  setFileError(null);
+                }}
               >
                 <WorkspaceIcon name={option.icon} size={14} />
                 <span>{option.label}</span>
@@ -109,7 +212,7 @@ export function RecordForm({
         </div>
       )}
 
-      <div key={state.attempt} className="stack-form">
+      <div key={`${state.attempt}-${scanAttempt}`} className="stack-form">
         <div className="field">
           <div className="field-header">
             <label className="field-label" htmlFor="record-title">
@@ -271,6 +374,35 @@ export function RecordForm({
         </div>
 
         {kind === "document" && (
+          <div className="form-row-2">
+            <div className="field">
+              <div className="field-header">
+                <label className="field-label" htmlFor="record-doc-category">
+                  Category
+                </label>
+                <span className="field-optional">Optional</span>
+              </div>
+              <select id="record-doc-category" name="docCategory" defaultValue={docCategoryVal}>
+                <option value="other">Other</option>
+                <option value="registration">OR/CR &amp; Registration</option>
+                <option value="insurance">Insurance</option>
+                <option value="warranty">Warranty</option>
+                <option value="receipt">Receipt</option>
+              </select>
+            </div>
+            <div className="field">
+              <div className="field-header">
+                <label className="field-label" htmlFor="record-doc-expires">
+                  Expiration date
+                </label>
+                <span className="field-optional">Optional</span>
+              </div>
+              <input id="record-doc-expires" name="expiresAt" type="date" defaultValue={expiresAtVal} />
+            </div>
+          </div>
+        )}
+
+        {kind === "document" && (
           <div className="field">
             {attachment?.upload_state === "ready" ? (
               <div className="banner banner-status">
@@ -320,7 +452,10 @@ export function RecordForm({
             Cancel
           </button>
         )}
-        <SubmitButton busy={kind === "document" ? "Saving…" : record ? "Saving changes…" : "Saving record…"}>
+        <SubmitButton
+          busy={kind === "document" ? "Saving…" : record ? "Saving changes…" : "Saving record…"}
+          disabled={kind === "document" && Boolean(fileError)}
+        >
           {record ? "Save changes" : "Save record"}
         </SubmitButton>
       </div>

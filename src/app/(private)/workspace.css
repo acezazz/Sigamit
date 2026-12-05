@@ -806,13 +806,27 @@
   align-content: space-between;
 }
 
+.telemetry-card-wide {
+  grid-column: span 2;
+}
+
 .month-bars {
-  height: 6.25rem;
+  min-height: 6.25rem;
+  height: auto;
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 0.45rem;
   align-items: end;
   padding-top: var(--space-2);
+}
+
+.month-bars[data-count="3"] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.month-bars[data-count="12"] {
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 0.25rem;
 }
 
 .month-col {
@@ -984,6 +998,10 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .telemetry-card-wide {
+    grid-column: auto;
+  }
+
   .dashboard-split {
     grid-template-columns: 1fr;
   }
@@ -1108,6 +1126,16 @@
   .telemetry-grid,
   .fleet-strip {
     grid-template-columns: 1fr;
+  }
+
+  .month-bars[data-count="12"] {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    row-gap: 0.65rem;
+  }
+
+  .mobile-nav-item {
+    font-size: 0.625rem;
+    padding-inline: 0.1rem;
   }
 }
 

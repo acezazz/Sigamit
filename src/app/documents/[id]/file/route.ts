@@ -13,10 +13,11 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   const { supabase, user } = await requireVerifiedUser();
   const { data: attachment } = await supabase
     .from("document_attachments")
-    .select("object_key,mime_type,records!inner(title)")
+    .select("object_key,mime_type,records!inner(title,vehicles!inner(deletion_pending_at))")
     .eq("record_id", id)
     .eq("owner_id", user.id)
     .eq("upload_state", "ready")
+    .is("records.vehicles.deletion_pending_at", null)
     .maybeSingle();
 
   if (!attachment) {

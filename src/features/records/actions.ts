@@ -2,9 +2,11 @@
 
 import { randomUUID } from "node:crypto";
 import { redirect } from "next/navigation";
+import { resolveNextVehicleOdometer } from "@/lib/odometer";
+import { findMatchingScheduleIds } from "@/lib/reminders";
 import { requireVerifiedUser } from "@/lib/supabase/require-verified-user";
 import { isUuid, normalizeRecordTitle } from "@/lib/validation";
-import { isRecordKind } from "./types";
+import { isDocumentCategory, isRecordKind } from "./types";
 
 export type RecordActionState = {
   attempt: number;
@@ -44,6 +46,8 @@ export async function saveRecordAction(
   const odometerRaw = text(formData, "odometerKm");
   const amountRaw = text(formData, "amount");
   const litresRaw = text(formData, "fuelLitres");
+  const docCategoryRaw = text(formData, "docCategory");
+  const expiresAtRaw = text(formData, "expiresAt");
   const odometer = numberOrNull(formData, "odometerKm");
   const amount = numberOrNull(formData, "amount");
   const litres = numberOrNull(formData, "fuelLitres");
@@ -56,6 +60,8 @@ export async function saveRecordAction(
     odometerKm: odometerRaw,
     amount: amountRaw,
     fuelLitres: litresRaw,
+    docCategory: docCategoryRaw || "other",
+    expiresAt: expiresAtRaw,
   };
   const attempt = prevState.attempt + 1;
 
@@ -67,6 +73,9 @@ export async function saveRecordAction(
   }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(eventDate)) {
     return { attempt, error: "Choose a valid record date.", values };
+  }
+  if (kind === "document" && expiresAtRaw && !/^\d{4}-\d{2}-\d{2}$/.test(expiresAtRaw)) {
+    return { attempt, error: "Choose a valid expiration date.", values };
   }
   if (Number.isNaN(odometer) || Number.isNaN(amount) || Number.isNaN(litres)) {
     return { attempt, error: "Numeric fields must be zero or greater.", values };
@@ -81,7 +90,7 @@ export async function saveRecordAction(
   const { supabase, user } = await requireVerifiedUser(`/vehicles/${vehicleId}`);
   const { data: vehicle, error: vehicleError } = await supabase
     .from("vehicles")
-    .select("id")
+    .select("id,odometer_km")
     .eq("id", vehicleId)
     .eq("owner_id", user.id)
     .is("archived_at", null)
@@ -128,7 +137,81 @@ export async function saveRecordAction(
     }
   }
 
+  // Sync odometer history and advance vehicle odometer if this reading is higher.
+  if (record.odometer_km !== null) {
+    await supabase.from("odometer_readings").upsert(
+      {
+        owner_id: user.id,
+        vehicle_id: vehicleId,
+        record_id: id,
+        reading_km: record.odometer_km,
+        recorded_at: eventDate,
+        source: "record",
+      },
+      { onConflict: "record_id" }
+    );
+    const nextOdometer = resolveNextVehicleOdometer(vehicle.odometer_km, record.odometer_km);
+    if (nextOdometer !== null && nextOdometer !== vehicle.odometer_km) {
+      await supabase
+        .from("vehicles")
+        .update({ odometer_km: nextOdometer })
+        .eq("id", vehicleId)
+        .eq("owner_id", user.id)
+        .is("archived_at", null)
+        .is("deletion_pending_at", null);
+    }
+  } else if (editId) {
+    await supabase.from("odometer_readings").delete().eq("record_id", id).eq("owner_id", user.id);
+  }
+
+  // Auto-advance matching maintenance schedules when a maintenance record is saved.
+  if (kind === "maintenance") {
+    const { data: activeSchedules } = await supabase
+      .from("maintenance_schedules")
+      .select("id,title,is_active")
+      .eq("owner_id", user.id)
+      .eq("vehicle_id", vehicleId)
+      .eq("is_active", true);
+    if (activeSchedules?.length) {
+      const matchedIds = findMatchingScheduleIds(activeSchedules, title);
+      if (matchedIds.length > 0) {
+        const updatePayload: { last_completed_date: string; last_completed_km?: number } = {
+          last_completed_date: eventDate,
+        };
+        if (record.odometer_km !== null) {
+          updatePayload.last_completed_km = record.odometer_km;
+        }
+        await supabase
+          .from("maintenance_schedules")
+          .update(updatePayload)
+          .in("id", matchedIds)
+          .eq("owner_id", user.id);
+      }
+    }
+  }
+
+  let metaSaveFailed = false;
   if (kind === "document") {
+    const docCategory = isDocumentCategory(docCategoryRaw) ? docCategoryRaw : "other";
+    const expiresAt = expiresAtRaw || null;
+
+    if (docCategory !== "other" || expiresAt !== null) {
+      const { error: metaError } = await supabase.from("document_metadata").upsert(
+        {
+          record_id: id,
+          owner_id: user.id,
+          doc_category: docCategory,
+          expires_at: expiresAt,
+        },
+        { onConflict: "record_id" }
+      );
+      if (metaError) {
+        metaSaveFailed = true;
+      }
+    } else if (editId) {
+      await supabase.from("document_metadata").delete().eq("record_id", id).eq("owner_id", user.id);
+    }
+
     const file = formData.get("file");
     if (file instanceof File && file.size > 0) {
       const extension = ALLOWED_MIME_TYPES.get(file.type);
@@ -147,7 +230,11 @@ export async function saveRecordAction(
         redirect(`/vehicles/${encodeURIComponent(vehicleId)}?error=upload#record-${id}`);
       }
       if (existing?.upload_state === "ready") {
-        redirect(`/vehicles/${encodeURIComponent(vehicleId)}?saved=1`);
+        if (metaSaveFailed) {
+    redirect(`/vehicles/${encodeURIComponent(vehicleId)}?error=metaerror#record-${id}`);
+  }
+
+  redirect(`/vehicles/${encodeURIComponent(vehicleId)}?saved=1`);
       }
 
       let activeAttachment = existing;
@@ -211,6 +298,10 @@ export async function saveRecordAction(
     }
   }
 
+  if (metaSaveFailed) {
+    redirect(`/vehicles/${encodeURIComponent(vehicleId)}?error=metaerror#record-${id}`);
+  }
+
   redirect(`/vehicles/${encodeURIComponent(vehicleId)}?saved=1`);
 }
 
@@ -222,7 +313,7 @@ export async function deleteRecord(vehicleId: string, recordId: string, formData
   const { supabase, user } = await requireVerifiedUser(timeline);
   const { data: vehicle, error: vehicleError } = await supabase
     .from("vehicles")
-    .select("id")
+    .select("id,odometer_km")
     .eq("id", vehicleId)
     .eq("owner_id", user.id)
     .is("archived_at", null)

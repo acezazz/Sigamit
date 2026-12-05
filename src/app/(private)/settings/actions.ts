@@ -76,3 +76,45 @@ export async function sendAccountResetAction(prevState: SettingsActionState): Pr
     success: `Password reset link sent to ${user.email}. Check your inbox to choose a new password.`,
   };
 }
+
+export async function toggleAiConsentAction(formData: FormData) {
+  const enabled = formData.get("aiEnabled") === "yes";
+  const { supabase, user } = await requireVerifiedUser("/settings");
+  const { error } = await supabase.from("user_preferences").upsert(
+    {
+      user_id: user.id,
+      ai_assistant_enabled: enabled,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "user_id" }
+  );
+  if (error) redirect("/settings?error=prefs");
+  redirect("/settings?prefsSaved=1");
+}
+
+export async function updatePreferencesAction(formData: FormData) {
+  const currencyRaw = String(formData.get("currencyCode") ?? "PHP").trim().toUpperCase();
+  const distanceRaw = String(formData.get("distanceUnit") ?? "km").trim();
+  const volumeRaw = String(formData.get("volumeUnit") ?? "L").trim();
+  const timezoneRaw = String(formData.get("timezone") ?? "Asia/Manila").trim();
+
+  const currencyCode = /^[A-Z]{3,8}$/.test(currencyRaw) ? currencyRaw : "PHP";
+  const distanceUnit = distanceRaw === "mi" ? "mi" : "km";
+  const volumeUnit = volumeRaw === "gal" ? "gal" : "L";
+  const timezone = timezoneRaw.length > 0 && timezoneRaw.length <= 64 ? timezoneRaw : "Asia/Manila";
+
+  const { supabase, user } = await requireVerifiedUser("/settings");
+  const { error } = await supabase.from("user_preferences").upsert(
+    {
+      user_id: user.id,
+      currency_code: currencyCode,
+      distance_unit: distanceUnit,
+      volume_unit: volumeUnit,
+      timezone,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "user_id" }
+  );
+  if (error) redirect("/settings?error=prefs");
+  redirect("/settings?prefsSaved=1");
+}

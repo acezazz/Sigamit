@@ -7,6 +7,7 @@ import {
   isRecordKind,
   recordKinds,
   type AttachmentInfo,
+  type DocumentMetadataInfo,
   type VehicleRecord,
 } from "@/features/records/types";
 import { requireVerifiedUser } from "@/lib/supabase/require-verified-user";
@@ -30,6 +31,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   delete: "Could not delete the record. Try again.",
   file: "Your record was saved, but the file was rejected. Choose a valid PDF, JPEG, or PNG up to 5 MB.",
   upload: "Your document record was saved, but the file upload did not finish. Use Retry / replace file on that entry.",
+  metaerror: "Your document record was saved, but category/expiration metadata could not be saved until migration 0005 is applied.",
   invalid: "Check the record details and try again.",
   save: "Could not save the record. Try again.",
 };
@@ -56,12 +58,29 @@ export default async function VehiclePage({
   const [{ id }, query] = await Promise.all([params, searchParams]);
   const { supabase, user } = await requireVerifiedUser(isUuid(id) ? `/vehicles/${id}` : "/garage");
   if (!isUuid(id)) notFound();
-  const { data: vehicle, error: vehicleError } = await supabase
+  let vehicleRes = await supabase
     .from("vehicles")
-    .select("id,name,type,make,model,year,odometer_km,archived_at,deletion_pending_at")
+    .select("id,name,type,make,model,year,odometer_km,plate_number,vin,fuel_type,color,acquired_at,archived_at,deletion_pending_at")
     .eq("id", id)
     .eq("owner_id", user.id)
     .maybeSingle();
+
+  if (vehicleRes.error) {
+    const fallback = await supabase
+      .from("vehicles")
+      .select("id,name,type,make,model,year,odometer_km,archived_at,deletion_pending_at")
+      .eq("id", id)
+      .eq("owner_id", user.id)
+      .maybeSingle();
+    vehicleRes = {
+      ...fallback,
+      data: fallback.data
+        ? { ...fallback.data, plate_number: null, vin: null, fuel_type: null, color: null, acquired_at: null }
+        : null,
+    } as typeof vehicleRes;
+  }
+
+  const { data: vehicle, error: vehicleError } = vehicleRes;
 
   if (vehicleError) throw new Error("Could not load this vehicle.");
   if (!vehicle) notFound();
@@ -105,21 +124,42 @@ export default async function VehiclePage({
 
   const docIds = records.filter((item) => item.kind === "document").map((item) => item.id);
   const attachmentsMap: Record<string, AttachmentInfo> = {};
+  const docMetadataMap: Record<string, DocumentMetadataInfo> = {};
 
   if (docIds.length > 0) {
-    const { data: attachmentRows } = await supabase
-      .from("document_attachments")
-      .select("record_id,object_key,mime_type,byte_count,upload_state")
-      .eq("owner_id", user.id)
-      .in("record_id", docIds);
+    const [attachmentsRes, metadataRes] = await Promise.all([
+      supabase
+        .from("document_attachments")
+        .select("record_id,object_key,mime_type,byte_count,upload_state")
+        .eq("owner_id", user.id)
+        .in("record_id", docIds),
+      supabase
+        .from("document_metadata")
+        .select("record_id,doc_category,expires_at")
+        .eq("owner_id", user.id)
+        .in("record_id", docIds),
+    ]);
 
-    for (const row of attachmentRows ?? []) {
+    for (const row of attachmentsRes.data ?? []) {
       attachmentsMap[row.record_id] = row as AttachmentInfo;
+    }
+    if (!metadataRes.error && metadataRes.data) {
+      for (const row of metadataRes.data) {
+        docMetadataMap[row.record_id] = row as DocumentMetadataInfo;
+      }
     }
   }
 
   const pageCostMinor = records.reduce((sum, item) => sum + (item.amount_minor ?? 0), 0);
-  const subtitleParts = [vehicle.year, vehicle.make, vehicle.model, vehicle.type].filter(Boolean);
+  const subtitleParts = [
+    vehicle.year,
+    vehicle.make,
+    vehicle.model,
+    vehicle.type,
+    vehicle.fuel_type,
+    vehicle.color,
+    vehicle.plate_number,
+  ].filter(Boolean);
   const initialAddKind = query.add && isRecordKind(query.add) ? query.add : undefined;
   const initialEditVehicle = query.editVehicle === "1" || query.edit === "1";
   const defaultDate = localDateIso();
@@ -157,15 +197,20 @@ export default async function VehiclePage({
           </p>
         </div>
 
-        <VehicleActionTriggers
-          key={createId}
-          vehicle={vehicle}
-          active={active}
-          createId={createId}
-          defaultDate={defaultDate}
-          initialAddKind={initialAddKind}
-          initialEditVehicle={initialEditVehicle}
-        />
+        <div className="page-actions" style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", alignItems: "center" }}>
+          <Link className="btn btn-ghost btn-sm" href={`/vehicles/${id}/passport`}>
+            Passport
+          </Link>
+          <VehicleActionTriggers
+            key={createId}
+            vehicle={vehicle}
+            active={active}
+            createId={createId}
+            defaultDate={defaultDate}
+            initialAddKind={initialAddKind}
+            initialEditVehicle={initialEditVehicle}
+          />
+        </div>
       </div>
 
       {query.setup === "1" && (
@@ -269,6 +314,7 @@ export default async function VehiclePage({
               active={active}
               records={records}
               attachments={attachmentsMap}
+              docMetadata={docMetadataMap}
               defaultDate={defaultDate}
             />
 

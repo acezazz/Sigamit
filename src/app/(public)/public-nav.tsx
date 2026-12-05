@@ -9,7 +9,7 @@ const LINKS = [
   { href: "/faq", label: "FAQ" },
 ] as const;
 
-export function PublicNav() {
+export function PublicNav({ signedIn = false }: { signedIn?: boolean }) {
   const pathname = usePathname();
 
   return (
@@ -24,12 +24,25 @@ export function PublicNav() {
           {link.label}
         </Link>
       ))}
-      <Link href="/login" className="public-nav-link">
-        Log in
-      </Link>
-      <Link className="btn btn-primary btn-sm" href="/register">
-        Create account
-      </Link>
+      {signedIn ? (
+        <>
+          <Link href="/settings" className="public-nav-link">
+            Settings
+          </Link>
+          <Link className="btn btn-primary btn-sm" href="/dashboard">
+            Back to Overview
+          </Link>
+        </>
+      ) : (
+        <>
+          <Link href="/login" className="public-nav-link">
+            Log in
+          </Link>
+          <Link className="btn btn-primary btn-sm" href="/register">
+            Create account
+          </Link>
+        </>
+      )}
     </nav>
   );
 }

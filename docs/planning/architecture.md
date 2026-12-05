@@ -16,7 +16,7 @@ The owner approved the supporting stack for architecture planning. This design i
 
 ## Data model
 
-- An Auth user owns many vehicles. `profiles` uses the Auth user ID as its primary key and stores walkthrough completion or dismissal. The email stays in Auth.
+- An Auth user owns many vehicles. Display names (`first_name`, optional `preferred_name`) and email stay in Supabase Auth (`auth.users.raw_user_meta_data`); onboarding completion is inferred dynamically from vehicle and record presence, with `public.user_preferences` planned for unit/locale defaults and notification/AI preferences.
 - `vehicles` has a UUID, owner ID, required trimmed name, optional type, make, model, year and odometer, and nullable archive and deletion timestamps. Index owner and active status for Garage. A composite key on vehicle ID and owner ID lets the database reject mismatched record ownership.
 - `records` has a UUID, vehicle and owner IDs, kind, event date, creation timestamp and optional notes and odometer. Validate fields by kind. Maintenance requires a service name, fuel requires litres or an amount, expenses require an amount, and documents require a title. A nonnegative integer amount stores centavos once. Expenses filters by cost, so maintenance and fuel costs can appear there without duplicate rows.
 - Index records by owner, vehicle, event date and ID for stable, newest-first pagination. Add an owner and creation-time index for Dashboard activity. Use the same record ID when editing a timeline item through any filter.

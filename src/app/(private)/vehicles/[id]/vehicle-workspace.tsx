@@ -12,6 +12,7 @@ import {
   formatDate,
   recordTitle,
   type AttachmentInfo,
+  type DocumentMetadataInfo,
   type RecordKind,
   type VehicleRecord,
 } from "@/features/records/types";
@@ -57,6 +58,7 @@ export function VehicleActionTriggers({
   useEffect(() => {
     if (!active) return;
     function handleOpenEvent(event: Event) {
+      event.preventDefault();
       const detail = (event as CustomEvent<{ kind?: RecordKind }>).detail;
       const freshId =
         typeof crypto !== "undefined" && typeof crypto.randomUUID === "function" ? crypto.randomUUID() : createId;
@@ -210,12 +212,14 @@ export function TimelineRows({
   active,
   records,
   attachments,
+  docMetadata,
   defaultDate,
 }: {
   vehicleId: string;
   active: boolean;
   records: VehicleRecord[];
   attachments: Record<string, AttachmentInfo>;
+  docMetadata: Record<string, DocumentMetadataInfo>;
   defaultDate: string;
 }) {
   const [editingRecord, setEditingRecord] = useState<VehicleRecord | null>(null);
@@ -228,6 +232,7 @@ export function TimelineRows({
           {records.map((record) => {
             const badge = KIND_BADGES[record.kind];
             const attachment = attachments[record.id];
+            const meta = docMetadata[record.id];
             return (
               <li key={record.id} id={`record-${record.id}`} className="timeline-row">
                 <div
@@ -241,12 +246,18 @@ export function TimelineRows({
                   <div className="timeline-title-line">
                     <span className="timeline-title">{recordTitle(record)}</span>
                     <span className={badge.badgeClass}>{badge.label}</span>
+                    {meta && meta.doc_category !== "other" && (
+                      <span className="badge badge-neutral" style={{ textTransform: "capitalize" }}>
+                        {meta.doc_category === "registration" ? "OR/CR" : meta.doc_category}
+                      </span>
+                    )}
                   </div>
 
                   <div className="timeline-meta tabular">
                     <time dateTime={record.event_date}>{formatDate(record.event_date)}</time>
                     {record.odometer_km !== null && <span>{record.odometer_km.toLocaleString("en-PH")} km</span>}
                     {record.fuel_litres !== null && <span>{record.fuel_litres} L</span>}
+                    {meta?.expires_at && <span>Expires {formatDate(meta.expires_at)}</span>}
                   </div>
 
                   {record.notes && <p className="timeline-notes">{record.notes}</p>}
@@ -322,6 +333,7 @@ export function TimelineRows({
             record={editingRecord}
             defaultDate={defaultDate}
             attachment={attachments[editingRecord.id]}
+            docMetadata={docMetadata[editingRecord.id]}
             onCancel={() => setEditingRecord(null)}
           />
         )}

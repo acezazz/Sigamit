@@ -25,6 +25,26 @@ export function isRecordKind(value: string): value is RecordKind {
   return recordKinds.includes(value as RecordKind);
 }
 
+export type DocumentCategory = "registration" | "insurance" | "warranty" | "receipt" | "other";
+
+export type DocumentMetadataInfo = {
+  record_id: string;
+  doc_category: DocumentCategory;
+  expires_at: string | null;
+};
+
+export const documentCategories: DocumentCategory[] = [
+  "registration",
+  "insurance",
+  "warranty",
+  "receipt",
+  "other",
+];
+
+export function isDocumentCategory(value: string): value is DocumentCategory {
+  return documentCategories.includes(value as DocumentCategory);
+}
+
 /**
  * Resolves the display title for a vehicle record without hiding custom fuel labels.
  */
@@ -35,10 +55,10 @@ export function recordTitle(record: Pick<VehicleRecord, "kind" | "title">): stri
 }
 
 /**
- * Formats integer centavos as Philippine Peso currency.
+ * Formats integer centavos as currency (defaults to PHP).
  */
-export function formatAmount(amountMinor: number): string {
-  return new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP" }).format(amountMinor / 100);
+export function formatAmount(amountMinor: number, currencyCode = "PHP"): string {
+  return new Intl.NumberFormat("en-PH", { style: "currency", currency: currencyCode }).format(amountMinor / 100);
 }
 
 /**

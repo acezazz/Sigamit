@@ -4,8 +4,14 @@ import { redirect } from "next/navigation";
 import { VehicleSilhouette } from "@/components/vehicle-silhouette";
 import { WorkspaceIcon, type WorkspaceIconName } from "@/components/workspace-icon";
 import { formatAmount, formatDate, recordTitle } from "@/features/records/types";
+import { computeVehicleTrustScore, type PassportRecord } from "@/lib/passport";
 import { requireVerifiedUser } from "@/lib/supabase/require-verified-user";
-import { computeVehicleTelemetry, type TelemetryRecordInput } from "@/lib/telemetry";
+import {
+  computeVehicleTelemetry,
+  mapSqlTelemetrySummary,
+  type SqlTelemetrySummary,
+  type TelemetryRecordInput,
+} from "@/lib/telemetry";
 import { localDateIso, vehicleIconName, vehicleSilhouetteKind } from "@/lib/validation";
 
 export const metadata = { title: "Overview" };
@@ -121,14 +127,29 @@ export default async function DashboardPage({
   const firstName = typeof user.user_metadata?.first_name === "string" ? user.user_metadata.first_name.trim() : "";
   const greetingName = preferredName || firstName;
 
-  const { data, error } = await supabase
+  let vehiclesRes = await supabase
     .from("vehicles")
-    .select("id,name,type,make,model,year,odometer_km,archived_at")
+    .select("id,name,type,make,model,year,odometer_km,photo_key,stock_photo_url,archived_at")
     .eq("owner_id", user.id)
     .order("created_at")
     .order("id");
 
-  if (error) throw new Error("Could not load your garage.");
+  if (vehiclesRes.error) {
+    const fallback = await supabase
+      .from("vehicles")
+      .select("id,name,type,make,model,year,odometer_km,archived_at")
+      .eq("owner_id", user.id)
+      .order("created_at")
+      .order("id");
+    vehiclesRes = {
+      ...fallback,
+      data: fallback.data ? fallback.data.map((v) => ({ ...v, photo_key: null, stock_photo_url: null })) : null,
+    } as typeof vehiclesRes;
+  }
+
+  const { data, error } = vehiclesRes;
+
+  if (error || !data) throw new Error("Could not load your garage.");
 
   const vehicles = data.filter((item) => !item.archived_at);
   const archivedCount = data.length - vehicles.length;
@@ -149,7 +170,8 @@ export default async function DashboardPage({
     );
   }
 
-  const [recentRes, summaryRes] = await Promise.all([
+  const todayIso = localDateIso();
+  const [recentRes, rpcRes] = await Promise.all([
     supabase
       .from("records")
       .select("id,title,event_date,kind,amount_minor,fuel_litres,odometer_km")
@@ -158,23 +180,45 @@ export default async function DashboardPage({
       .order("created_at", { ascending: false })
       .order("id", { ascending: false })
       .limit(8),
-    supabase
+    supabase.rpc("get_vehicle_telemetry_summary", {
+      p_vehicle_id: vehicle.id,
+      p_reference_date: todayIso,
+    }),
+  ]);
+
+  const vehicleUrl = `/vehicles/${vehicle.id}`;
+  const recentRecords = recentRes.data ?? [];
+
+  let telemetry = null;
+  let usedSqlTelemetry = false;
+  let summaryQueryError = false;
+
+  if (!rpcRes.error && rpcRes.data) {
+    telemetry = mapSqlTelemetrySummary(rpcRes.data as SqlTelemetrySummary, todayIso);
+    usedSqlTelemetry = true;
+  } else {
+    const fallbackRes = await supabase
       .from("records")
       .select("kind,event_date,title,amount_minor,fuel_litres,odometer_km")
       .eq("owner_id", user.id)
       .eq("vehicle_id", vehicle.id)
       .order("event_date", { ascending: false })
       .order("id", { ascending: false })
-      .limit(250),
-  ]);
+      .limit(250);
+    summaryQueryError = Boolean(fallbackRes.error);
+    telemetry = computeVehicleTelemetry((fallbackRes.data ?? []) as TelemetryRecordInput[], todayIso);
+  }
 
-  const vehicleUrl = `/vehicles/${vehicle.id}`;
-  const recentRecords = recentRes.data ?? [];
-  const summaryRows = (summaryRes.data ?? []) as TelemetryRecordInput[];
-  const todayIso = localDateIso();
-  const telemetry = computeVehicleTelemetry(summaryRows, todayIso);
-
-  const hasRecords = summaryRows.length > 0;
+  const hasRecords = telemetry.totalRecords > 0;
+  const trust = computeVehicleTrustScore(
+    recentRecords.map((r) => ({
+      kind: r.kind as PassportRecord["kind"],
+      event_date: r.event_date,
+      title: r.title,
+      odometer_km: r.odometer_km,
+      amount_minor: r.amount_minor,
+    }))
+  );
   const subtitleParts = [vehicle.year, vehicle.make, vehicle.model, vehicle.type].filter(Boolean);
   const silhouetteKind = vehicleSilhouetteKind(vehicle.type);
 
@@ -216,7 +260,7 @@ export default async function DashboardPage({
         </nav>
       )}
 
-      {!hasRecords && !summaryRes.error && (
+      {!hasRecords && !summaryQueryError && (
         <div className="banner banner-status" role="status">
           <div className="banner-inner">
             <WorkspaceIcon name="check" size={16} />
@@ -237,6 +281,11 @@ export default async function DashboardPage({
             <div className="vehicle-showcase-head">
               <span className="badge badge-emerald">Active bay</span>
               {vehicle.type && <span className="badge badge-neutral">{vehicle.type}</span>}
+              {hasRecords && (
+                <span className="badge badge-neutral tabular">
+                  Trust {trust.score}/100 · {trust.label}
+                </span>
+              )}
             </div>
             <div className="vehicle-showcase-head">
               <h2>{vehicle.name}</h2>
@@ -273,8 +322,20 @@ export default async function DashboardPage({
           </div>
         </div>
 
-        <div className="vehicle-showcase-visual">
-          <VehicleSilhouette kind={silhouetteKind} variant="hero" />
+        <div
+          className="vehicle-showcase-visual"
+          style={vehicle.photo_key || vehicle.stock_photo_url ? { padding: 0 } : undefined}
+        >
+          {vehicle.photo_key || vehicle.stock_photo_url ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={vehicle.photo_key ? `/vehicles/${vehicle.id}/photo` : (vehicle.stock_photo_url as string)}
+              alt={vehicle.name}
+              style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+            />
+          ) : (
+            <VehicleSilhouette kind={silhouetteKind} variant="hero" />
+          )}
         </div>
       </section>
 
@@ -321,10 +382,12 @@ export default async function DashboardPage({
           <div>
             <div className="section-header" style={{ marginBottom: "0.25rem" }}>
               <p className="kpi-label">Category spend split</p>
-              <span className="badge badge-neutral tabular">{summaryRows.length} logs</span>
+              <span className="badge badge-neutral tabular">{telemetry.totalRecords} logs</span>
             </div>
             <p className="kpi-value tabular">{formatAmount(telemetry.totalSpendMinor)}</p>
-            <p className="kpi-sub">Total tracked across up to 250 recent entries</p>
+            <p className="kpi-sub">
+              {usedSqlTelemetry ? "Lifetime tracked across all entries" : "Total tracked across up to 250 recent entries"}
+            </p>
           </div>
 
           <div style={{ display: "grid", gap: "var(--space-3)" }}>

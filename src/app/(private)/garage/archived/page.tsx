@@ -15,13 +15,13 @@ export default async function ArchivedVehiclesPage({
   searchParams: Promise<{ error?: string; restored?: string; deleted?: string }>;
 }) {
   const { supabase, user } = await requireVerifiedUser("/garage/archived");
-  const [vehiclesRes, recordsRes] = await Promise.all([
+  const [vehiclesRes, statsRes] = await Promise.all([
     supabase
       .from("vehicles")
       .select("id,name,type,make,model,year,created_at,archived_at")
       .eq("owner_id", user.id)
       .order("archived_at", { ascending: false }),
-    supabase.from("records").select("vehicle_id,amount_minor").eq("owner_id", user.id),
+    supabase.rpc("get_garage_vehicle_stats"),
   ]);
 
   if (vehiclesRes.error) throw new Error("Could not load archived vehicles.");
@@ -33,10 +33,22 @@ export default async function ArchivedVehiclesPage({
 
   const recordCounts = new Map<string, number>();
   const spendTotals = new Map<string, number>();
-  for (const row of recordsRes.data ?? []) {
-    recordCounts.set(row.vehicle_id, (recordCounts.get(row.vehicle_id) ?? 0) + 1);
-    if (row.amount_minor != null && row.amount_minor > 0) {
-      spendTotals.set(row.vehicle_id, (spendTotals.get(row.vehicle_id) ?? 0) + row.amount_minor);
+  if (!statsRes.error && Array.isArray(statsRes.data)) {
+    for (const row of statsRes.data as {
+      vehicle_id: string;
+      record_count: number;
+      total_spend_minor: number;
+    }[]) {
+      recordCounts.set(row.vehicle_id, Number(row.record_count) || 0);
+      spendTotals.set(row.vehicle_id, Number(row.total_spend_minor) || 0);
+    }
+  } else {
+    const recordsRes = await supabase.from("records").select("vehicle_id,amount_minor").eq("owner_id", user.id);
+    for (const row of recordsRes.data ?? []) {
+      recordCounts.set(row.vehicle_id, (recordCounts.get(row.vehicle_id) ?? 0) + 1);
+      if (row.amount_minor != null && row.amount_minor > 0) {
+        spendTotals.set(row.vehicle_id, (spendTotals.get(row.vehicle_id) ?? 0) + row.amount_minor);
+      }
     }
   }
 

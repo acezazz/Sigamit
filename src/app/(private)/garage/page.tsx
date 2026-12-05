@@ -19,25 +19,53 @@ export default async function GaragePage({
   const { supabase, user } = await requireVerifiedUser("/garage");
   const params = await searchParams;
 
-  const [vehiclesRes, recordsRes] = await Promise.all([
+  const [vehiclesWithPhotoRes, statsRes] = await Promise.all([
     supabase
+      .from("vehicles")
+      .select("id,name,type,make,model,year,odometer_km,photo_key,stock_photo_url,archived_at")
+      .eq("owner_id", user.id)
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true }),
+    supabase.rpc("get_garage_vehicle_stats"),
+  ]);
+
+  let vehiclesRes = vehiclesWithPhotoRes;
+  if (vehiclesWithPhotoRes.error) {
+    const fallback = await supabase
       .from("vehicles")
       .select("id,name,type,make,model,year,odometer_km,archived_at")
       .eq("owner_id", user.id)
       .order("created_at", { ascending: true })
-      .order("id", { ascending: true }),
-    supabase.from("records").select("vehicle_id,event_date").eq("owner_id", user.id),
-  ]);
+      .order("id", { ascending: true });
+    vehiclesRes = {
+      ...fallback,
+      data: fallback.data ? fallback.data.map((v) => ({ ...v, photo_key: null, stock_photo_url: null })) : null,
+    } as typeof vehiclesWithPhotoRes;
+  }
 
-  if (vehiclesRes.error) throw new Error("Could not load your garage.");
+  if (vehiclesRes.error || !vehiclesRes.data) throw new Error("Could not load your garage.");
 
   const recordCounts = new Map<string, number>();
   const latestDates = new Map<string, string>();
-  for (const row of recordsRes.data ?? []) {
-    recordCounts.set(row.vehicle_id, (recordCounts.get(row.vehicle_id) ?? 0) + 1);
-    const prev = latestDates.get(row.vehicle_id);
-    if (!prev || row.event_date > prev) {
-      latestDates.set(row.vehicle_id, row.event_date);
+  if (!statsRes.error && Array.isArray(statsRes.data)) {
+    for (const row of statsRes.data as {
+      vehicle_id: string;
+      record_count: number;
+      latest_event_date: string | null;
+    }[]) {
+      recordCounts.set(row.vehicle_id, Number(row.record_count) || 0);
+      if (row.latest_event_date) {
+        latestDates.set(row.vehicle_id, row.latest_event_date);
+      }
+    }
+  } else {
+    const recordsRes = await supabase.from("records").select("vehicle_id,event_date").eq("owner_id", user.id);
+    for (const row of recordsRes.data ?? []) {
+      recordCounts.set(row.vehicle_id, (recordCounts.get(row.vehicle_id) ?? 0) + 1);
+      const prev = latestDates.get(row.vehicle_id);
+      if (!prev || row.event_date > prev) {
+        latestDates.set(row.vehicle_id, row.event_date);
+      }
     }
   }
 
@@ -170,12 +198,24 @@ export default async function GaragePage({
             const silhouetteKind = vehicleSilhouetteKind(vehicle.type);
             return (
               <li key={vehicle.id} className="card vehicle-bay-card">
-                <div className="vehicle-bay">
+                <div
+                  className="vehicle-bay"
+                  style={vehicle.photo_key || vehicle.stock_photo_url ? { padding: 0 } : undefined}
+                >
                   <div className="vehicle-bay-badges">
                     <span className="badge badge-neutral">{vehicle.type || silhouetteKind.toUpperCase()}</span>
                     <span className="badge badge-emerald">Active</span>
                   </div>
-                  <VehicleSilhouette kind={silhouetteKind} variant="active" />
+                  {vehicle.photo_key || vehicle.stock_photo_url ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={vehicle.photo_key ? `/vehicles/${vehicle.id}/photo` : (vehicle.stock_photo_url as string)}
+                      alt={vehicle.name}
+                      style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+                    />
+                  ) : (
+                    <VehicleSilhouette kind={silhouetteKind} variant="active" />
+                  )}
                 </div>
 
                 <div className="vehicle-bay-body">

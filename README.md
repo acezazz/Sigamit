@@ -1,6 +1,6 @@
 # Sigamit
 
-A responsive personal vehicle log for tracking maintenance, fuel, ownership expenses, and private documents per vehicle.
+A responsive personal vehicle log and automotive ownership platform for tracking maintenance, fuel, ownership expenses, private documents, schedules, finances, vehicle photos, and verifiable digital vehicle passports.
 
 ## Stack
 
@@ -11,10 +11,11 @@ A responsive personal vehicle log for tracking maintenance, fuel, ownership expe
 
 ## Route Structure
 
-- `src/app/(public)/` — Public marketing and support routes (`/`, `/features`, `/how-it-works`, `/about`, `/faq`, `/contact`, `/privacy`)
+- `src/app/(public)/` — Public marketing, support, and shared passport routes (`/`, `/features`, `/how-it-works`, `/about`, `/faq`, `/contact`, `/privacy`, `/passport/[token]`)
 - `src/app/(auth)/` — Authentication, confirmation, and recovery (`/login`, `/register`, `/check-email`, `/forgot-password`, `/reset-password`) and `src/app/auth/confirm/route.ts`
-- `src/app/(private)/` — Verified-owner workspace (`/dashboard`, `/onboarding`, `/garage`, `/garage/archived`, `/vehicles/[id]`, `/settings`)
-- `src/app/documents/[id]/file/route.ts` — Authenticated private attachment downloads
+- `src/app/(private)/` — Verified-owner workspace (`/dashboard`, `/onboarding`, `/garage`, `/garage/archived`, `/finances`, `/reminders`, `/documents`, `/insights`, `/vehicles/[id]`, `/vehicles/[id]/passport`, `/settings`)
+- `src/app/api/` — Authenticated AI & vehicle media endpoints (`/api/ai/scan-receipt`, `/api/ai/ask`, `/api/ai/buyer-summary`, `/api/media/vehicle-lookup`, `/api/media/pixabay`)
+- `src/app/documents/[id]/file/route.ts` & `src/app/vehicles/[id]/photo/route.ts` — Authenticated private attachment and vehicle photo streams
 
 ## Environment Variables
 
@@ -24,6 +25,12 @@ Copy `.env.example` to `.env.local` and supply your Supabase project values:
 NEXT_PUBLIC_SUPABASE_URL=
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
 NEXT_PUBLIC_SITE_URL=http://localhost:3000
+
+# Optional AI & vehicle photo lookup keys
+GEMINI_API_KEY=
+PIXABAY_API_KEY=
+GOOGLE_CSE_API_KEY=
+GOOGLE_CSE_CX=
 ```
 
 Never commit `.env.local` or `supabase/.temp/` link metadata.

@@ -2,7 +2,7 @@ const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const ALLOWED_RETURN_PATH_PATTERN =
-  /^\/(dashboard|garage(\/archived)?|settings|onboarding|vehicles\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\?[a-zA-Z0-9=&_-]*)?$/i;
+  /^\/(dashboard|finances|reminders|documents|insights|garage(\/archived)?|settings|onboarding|vehicles\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(\/passport)?)(\?[a-zA-Z0-9=&_-]*)?$/i;
 
 const MIME_EXTENSIONS: Record<string, string> = {
   "application/pdf": "pdf",

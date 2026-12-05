@@ -24,6 +24,7 @@ export type CategorySpendShare = {
 };
 
 export type VehicleTelemetry = {
+  totalRecords: number;
   monthlyBuckets: MonthlySpendBucket[];
   sixMonthSpendMinor: number;
   thirtyDaySpendMinor: number;
@@ -34,6 +35,20 @@ export type VehicleTelemetry = {
   lastMaintenance: TelemetryRecordInput | null;
   lastFuel: TelemetryRecordInput | null;
   documentCount: number;
+};
+
+export type SqlTelemetrySummary = {
+  totalRecords: number;
+  totalSpendMinor: number;
+  maintenanceMinor: number;
+  fuelMinor: number;
+  expenseMinor: number;
+  thirtyDaySpendMinor: number;
+  thirtyDayCostCount: number;
+  documentCount: number;
+  months: { monthKey: string; amountMinor: number }[];
+  lastMaintenance: TelemetryRecordInput | null;
+  lastFuel: TelemetryRecordInput | null;
 };
 
 const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
@@ -163,6 +178,7 @@ export function computeVehicleTelemetry(
   ];
 
   return {
+    totalRecords: records.length,
     monthlyBuckets,
     sixMonthSpendMinor,
     thirtyDaySpendMinor,
@@ -173,5 +189,75 @@ export function computeVehicleTelemetry(
     lastMaintenance,
     lastFuel,
     documentCount,
+  };
+}
+
+/**
+ * Maps lifetime SQL telemetry RPC output into the UI-ready VehicleTelemetry structure.
+ */
+export function mapSqlTelemetrySummary(
+  summary: SqlTelemetrySummary,
+  referenceDateIso: string
+): VehicleTelemetry {
+  const monthDefs = buildLastSixMonthKeys(referenceDateIso);
+  const monthMap = new Map<string, number>((summary.months ?? []).map((m) => [m.monthKey, Number(m.amountMinor) || 0]));
+
+  let maxMonthMinor = 0;
+  let sixMonthSpendMinor = 0;
+  for (const def of monthDefs) {
+    const val = monthMap.get(def.monthKey) ?? 0;
+    sixMonthSpendMinor += val;
+    if (val > maxMonthMinor) maxMonthMinor = val;
+  }
+
+  const monthlyBuckets: MonthlySpendBucket[] = monthDefs.map((def) => {
+    const amountMinor = monthMap.get(def.monthKey) ?? 0;
+    const heightPct =
+      amountMinor === 0 || maxMonthMinor === 0 ? 0 : Math.max(12, Math.round((amountMinor / maxMonthMinor) * 100));
+    return {
+      ...def,
+      amountMinor,
+      heightPct,
+      isPeak: maxMonthMinor > 0 && amountMinor === maxMonthMinor,
+    };
+  });
+
+  const maintenanceMinor = Number(summary.maintenanceMinor) || 0;
+  const fuelMinor = Number(summary.fuelMinor) || 0;
+  const expenseMinor = Number(summary.expenseMinor) || 0;
+  const categoryTotal = maintenanceMinor + fuelMinor + expenseMinor;
+  const hasSpend = categoryTotal > 0;
+
+  return {
+    totalRecords: Number(summary.totalRecords) || 0,
+    monthlyBuckets,
+    sixMonthSpendMinor,
+    thirtyDaySpendMinor: Number(summary.thirtyDaySpendMinor) || 0,
+    thirtyDayCostCount: Number(summary.thirtyDayCostCount) || 0,
+    totalSpendMinor: Number(summary.totalSpendMinor) || 0,
+    hasSpend,
+    categoryShares: [
+      {
+        kind: "maintenance",
+        label: "Maintenance",
+        amountMinor: maintenanceMinor,
+        sharePct: hasSpend ? Math.round((maintenanceMinor / categoryTotal) * 100) : 0,
+      },
+      {
+        kind: "fuel",
+        label: "Fuel",
+        amountMinor: fuelMinor,
+        sharePct: hasSpend ? Math.round((fuelMinor / categoryTotal) * 100) : 0,
+      },
+      {
+        kind: "expense",
+        label: "Expenses",
+        amountMinor: expenseMinor,
+        sharePct: hasSpend ? Math.round((expenseMinor / categoryTotal) * 100) : 0,
+      },
+    ],
+    lastMaintenance: summary.lastMaintenance ?? null,
+    lastFuel: summary.lastFuel ?? null,
+    documentCount: Number(summary.documentCount) || 0,
   };
 }

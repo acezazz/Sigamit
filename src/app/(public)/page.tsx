@@ -1,26 +1,28 @@
+import Image from "next/image";
 import Link from "next/link";
 import { WorkspaceIcon } from "@/components/workspace-icon";
+import { searchPixabayVideos } from "@/lib/pixabay";
 
 const PILLARS = [
   {
     icon: "maintenance" as const,
-    title: "Maintenance",
-    copy: "Log oil changes, repairs, shop notes, and exact odometer mileage as your vehicle ages.",
+    title: "AI Receipt & Odometer Scan",
+    copy: "Snap a gas receipt or shop invoice and auto-fill cost, litres, date, and mileage in seconds.",
   },
   {
     icon: "fuel" as const,
-    title: "Fuel & mileage",
-    copy: "Record litres filled, pump totals, or both in seconds whenever you stop for fuel.",
+    title: "Fuel Economy & Cost/km",
+    copy: "Track real km/L efficiency, monthly spend trends, and multi-vehicle comparisons automatically.",
   },
   {
     icon: "expense" as const,
-    title: "Unified expenses",
-    copy: "Enter a maintenance or fuel cost once and review it automatically in your Expenses filter.",
+    title: "Garage Copilot & Reminders",
+    copy: "Ask questions about your service history and get deterministic due-date and mileage alerts.",
   },
   {
     icon: "document" as const,
-    title: "Private documents",
-    copy: "Attach OR/CR, insurance PDFs, or service receipts — or save a titled note to locate paper copies.",
+    title: "Digital Vehicle Passport",
+    copy: "Store private OR/CR and insurance files, and share a revocable Trust Score link when selling.",
   },
 ];
 
@@ -29,7 +31,7 @@ const SAMPLE_TIMELINE = [
     icon: "maintenance" as const,
     badge: "badge-maintenance",
     kind: "Maintenance",
-    title: "Engine oil & filter change",
+    title: "40,000 km PMS & Oil Change",
     meta: "Dec 01 · 18,400 km",
     value: "₱2,850.00",
   },
@@ -37,7 +39,7 @@ const SAMPLE_TIMELINE = [
     icon: "fuel" as const,
     badge: "badge-fuel",
     kind: "Fuel",
-    title: "Shell V-Power",
+    title: "Shell V-Power · 14.4 km/L",
     meta: "Nov 26 · 32.40 L · 18,110 km",
     value: "₱2,140.00",
   },
@@ -46,21 +48,25 @@ const SAMPLE_TIMELINE = [
     badge: "badge-document",
     kind: "Document",
     title: "LTO OR/CR Renewal 2026",
-    meta: "Nov 12 · Original in glovebox",
+    meta: "Nov 12 · Private vault",
     value: "PDF · 1.2 MB",
   },
 ];
 
-export default function Home() {
+export default async function Home() {
+  const videos = await searchPixabayVideos("sports car garage", 1);
+  const heroVideo = videos[0] ?? null;
+
   return (
     <main id="content" tabIndex={-1}>
       <section className="landing-hero">
         <div className="public-wrap hero-grid">
           <div>
-            <p className="hero-eyebrow">Your vehicle, remembered</p>
-            <h1 className="hero-title">A clearer history for every mile.</h1>
+            <p className="hero-eyebrow">Smart automotive ownership platform</p>
+            <h1 className="hero-title">Every mile, receipt, and service — verified.</h1>
             <p className="hero-intro">
-              Keep maintenance, fuel, expenses, and important papers together in one private log for your car or motorcycle.
+              Scan receipts with AI, track real km/L and cost per kilometre, stay ahead of maintenance, and build a
+              shareable Digital Vehicle Passport.
             </p>
             <div className="hero-actions">
               <Link className="btn btn-primary btn-lg" href="/register">
@@ -71,16 +77,19 @@ export default function Home() {
               </Link>
             </div>
             <p className="hero-trust">
-              <span>Private to you</span>
+              <span>AI Receipt Scan</span>
               <span>·</span>
-              <span>Car &amp; motorcycle ready</span>
+              <span>Buyer Trust Score</span>
               <span>·</span>
-              <span>Built for phone &amp; desktop</span>
+              <span>Private Document Vault</span>
             </p>
           </div>
 
           <aside className="preview-frame" aria-label="Example vehicle timeline preview">
-            <div className="preview-caption">A history that stays with the vehicle</div>
+            <div className="preview-caption" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <span>Verified Digital Vehicle Passport</span>
+              <span className="badge badge-emerald tabular">Trust 92/100</span>
+            </div>
             <div className="preview-header">
               <div className="preview-vehicle">
                 <WorkspaceIcon name="car" size={18} />
@@ -158,6 +167,50 @@ export default function Home() {
               <p>Record fuel stops, service bills, and registration copies from your phone and find them quickly later.</p>
             </li>
           </ol>
+        </section>
+
+        <section className="public-section" aria-labelledby="garage-media-heading">
+          <div className="card" style={{ padding: 0, overflow: "hidden" }}>
+            <div style={{ position: "relative", height: "clamp(13rem, 28vw, 20rem)", background: "var(--bg-shell)" }}>
+              {heroVideo ? (
+                <video
+                  src={heroVideo.videoUrl}
+                  poster={heroVideo.thumbnailUrl || "/media/coupe.webp"}
+                  autoPlay
+                  muted
+                  loop
+                  playsInline
+                  style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+                />
+              ) : (
+                <Image
+                  src="/media/coupe.webp"
+                  alt="Personal vehicle in garage bay"
+                  fill
+                  style={{ objectFit: "cover" }}
+                />
+              )}
+              <div
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  background: "linear-gradient(180deg, rgba(11,13,15,0.12) 0%, rgba(11,13,15,0.82) 100%)",
+                  display: "flex",
+                  flexDirection: "column",
+                  justifyContent: "flex-end",
+                  padding: "var(--space-6)",
+                }}
+              >
+                <h2 id="garage-media-heading" style={{ margin: 0, color: "#f1f5f4" }}>
+                  Built for daily commuters and weekend builds alike
+                </h2>
+                <p style={{ margin: "0.35rem 0 0", color: "#cbd5d9", fontSize: "var(--text-sm)", maxWidth: "52ch" }}>
+                  Upload your own garage photos, scan receipts in seconds, and share a verified ownership story whenever
+                  you sell.
+                </p>
+              </div>
+            </div>
+          </div>
         </section>
 
         <section className="cta-banner">

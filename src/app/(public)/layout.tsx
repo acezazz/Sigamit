@@ -2,10 +2,19 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { ThemeSwitcher } from "@/components/theme-switcher";
 import { WorkspaceIcon } from "@/components/workspace-icon";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { PublicNav } from "./public-nav";
 import "./public.css";
 
-export default function PublicLayout({ children }: { children: ReactNode }) {
+export default async function PublicLayout({ children }: { children: ReactNode }) {
+  let signedIn = false;
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data } = await supabase.auth.getUser();
+    signedIn = Boolean(data.user?.email_confirmed_at);
+  } catch {
+    signedIn = false;
+  }
   return (
     <>
       <a className="skip" href="#content">
@@ -17,7 +26,7 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
             <WorkspaceIcon name="garage" size={20} />
             <span>Sigamit</span>
           </Link>
-          <PublicNav />
+          <PublicNav signedIn={signedIn} />
         </div>
       </header>
       {children}

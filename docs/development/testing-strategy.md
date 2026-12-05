@@ -12,4 +12,4 @@ Match the check to the behavior that changed. Record the command or walkthrough,
 | Accessibility | Verify phone-width layouts, keyboard focus and operation, status feedback, and reduced motion where applicable. |
 | Hosted release | Verify real email redirects and core journeys on the deployed origin. Confirm host limits for the supported attachment size. |
 
-Use isolated fixtures for write and deletion checks. Record blocked and untested cases. The current repository provides lint, type checking, and build scripts. A dedicated automated behavioral test suite was not found in the reviewed workspace.
+Use isolated fixtures for write and deletion checks. Record blocked and untested cases. The repository provides `node --test tests/domain.test.mts` for pure domain and telemetry unit tests alongside `npm run lint`, `npm run typecheck`, and `npm run build`; signed-in browser E2E and two-account RLS isolation suites remain to be automated.
